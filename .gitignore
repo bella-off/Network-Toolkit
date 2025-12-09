@@ -1,0 +1,20 @@
+__pycache__/
+.idea/
+.pytest_cache/
+.vscode/
+build/
+dist/
+docs/
+venv/
+NetworkToolkit.egg-info/
+Robin Notebooks/
+Ruijie Notebooks/
+scripts-bash/
+scripts/dynamic-simulation/data/
+NetworkToolkit/.ipynb_checkpoints/
+NetworkToolkit/dask-worker-space/
+NetworkToolkit/Routing/build/
+NetworkToolkit/Routing/networktoolbox/NetworkToolkit/Routing/
+scripts/dynamic-simulation/EM_routing_interface/
+scripts/dynamic-simulation/debug/
+scripts/dynamic-simulation/ff-ksp asymetric load 10 set 1 batch 1 debug.txt

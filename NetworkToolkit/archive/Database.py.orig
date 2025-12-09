@@ -1,0 +1,281 @@
+<<<<<<< HEAD
+import pymongo
+import NetworkToolkit.Tools as Tools
+import pandas as pd
+import networkx as nx
+
+## Client to connect to database, change port number to whatever your tunnel is using
+client = pymongo.MongoClient('mongodb://localhost:27017')
+
+# Initial topology data dictionary template
+topology_data_template = {"connectivity": 0,
+                          "topology vector": 0,
+                          "D FF_kSP": 0,
+                          "D ILP": 0,
+                          "D upper bound": 0,
+                          "D lower bound": 0,
+                          "algebraic connectivity": 0,
+                          "cheeger constant": 0,
+                          "total network capacity ILP": 0,
+                          "total network capacity FF_kSP": 0,
+                          "chromatic number": 0,
+                          "RWA density ILP": 0,
+                          "RWA density FF_kSP": 0,
+                          "h": 0,
+                          "topology data": {},
+                          "RWA config": {},
+                          "capacity": {},
+                          "capacity lower": {},
+                          "capacity upper": {},
+                          "capacity FF_kSP": 0,
+                          "nodes": 0,
+                          "edges": 0,
+                          "author": "Robin Matzner"}
+
+
+def insert_data(db_name, collection_name, data_dic):
+    """
+    Method to insert data into database.
+    :param db_name:         database name to insert document into.
+    :param collection_name: collection to insert document into.
+    :parm data_dic:         dictionary of data to insert
+    :return: insert id
+    """
+    db = client[db_name]
+    data = db[collection_name]
+    inserted_tag = data.insert_one(data_dic)
+
+    return inserted_tag
+
+
+def read_data(db_name, collection_name, find_dic, max_count=1000000):
+    """
+    Method to read data and return a pymongo query object.
+    :param db_name:         database name to find document from.
+    :param collection_name: collection to find document from.
+    :parm find_dic:         dictionary including query.
+    :return: pymongo query
+    """
+    db = client[db_name]
+    data = db[collection_name]
+    find_results = data.find(find_dic).limit(max_count)
+    return find_results
+
+
+def delete_collection(db_name, collection_name):
+    """
+    Method to delete a collection.
+    :param db_name:         database name to delete collection from.
+    :param collection_name: collection to delete.
+    :return: None
+    """
+    db = client[db_name]
+    collection = db[collection_name]
+    collection.drop()
+
+
+def read_data_into_pandas(db_name, collection_name, find_dic, max_count=1000000):
+    """
+    method to
+    """
+
+    results = read_data(db_name, collection_name, find_dic, max_count=max_count)
+    df = pd.DataFrame(list(results))
+    return df
+
+
+def read_topology_dataset_list(db_name, collection_name, find_dic, node_data=False):
+    """
+    Method that reads the database depending on the dictionary given and then returns the (graph, _id)
+    tuple which allows for efficient graph computations without complex string manipulation.
+    :param db_name:         database name to find data from
+    :param collection_name: collection name to find data from
+    :param find_dic:        {"properties to search for":<property value or range dict>}}
+                            e.g. {"connectivity":0.35} - allow graphs with connectivies of 0.35
+                            {"connectivity": {"$gt":0.35, "$lt":0.5}} - allow graphs with connectivities between 0.35 and 0.5
+    :param node_data:       Boolean to know whether node_data should be read as well (
+                            different mechanism)
+    :return:                graph_list
+    """
+
+    results = read_data(db_name, collection_name, find_dic)
+    graph_list = []
+    for result in results:
+        graph = Tools.read_database_topology(result["topology data"])
+        if node_data:
+            nx.set_node_attributes(graph,
+                                   Tools.read_database_node_data(result["node data"]))
+        graph_id = result["_id"]
+        graph_list.append((graph, graph_id))
+    return graph_list
+
+
+def update_data_with_id(db_name, collection_name, _id, newvals):
+    """
+    Method to update data given it's unique id (normally used with graph lists whih
+    reutrns a graph and id which can be used to update values.
+    :param db_name:         Database where to update data
+    :param collection_name: Collection where to update data
+    :param _id:             _id to use for the data.
+    :param newvals:         newvals to which to assign data e.g. {"$set": {"S": S}}
+    :return: None
+    """
+
+    db = client[db_name]
+    data = db[collection_name]
+    data.update_one({"_id": _id}, newvals)
+    return
+
+
+if __name__ == "__main__":
+    print("starting...")
+    graph_list = read_topology_dataset_list("Topology_Data", "ER",
+                                            {"nodes": 8, "mean k": 3})[:100]
+=======
+import pymongo
+import NetworkToolkit.Tools as Tools
+import pandas as pd
+import networkx as nx
+
+# Client to connect to database, change port number to whatever your tunnel is using
+client = pymongo.MongoClient('mongodb://localhost:27017')
+
+# Initial topology data dictionary template
+topology_data_template = {"connectivity": 0,
+                          "topology vector": 0,
+                          "D FF_kSP": 0,
+                          "D ILP": 0,
+                          "D upper bound": 0,
+                          "D lower bound": 0,
+                          "algebraic connectivity": 0,
+                          "cheeger constant": 0,
+                          "total network capacity ILP": 0,
+                          "total network capacity FF_kSP": 0,
+                          "chromatic number": 0,
+                          "RWA density ILP": 0,
+                          "RWA density FF_kSP": 0,
+                          "h": 0,
+                          "topology data": {},
+                          "RWA config": {},
+                          "capacity": {},
+                          "capacity lower": {},
+                          "capacity upper": {},
+                          "capacity FF_kSP": 0,
+                          "nodes": 0,
+                          "edges": 0,
+                          "author": "Robin Matzner"}
+
+
+def insert_data(db_name, collection_name, data_dic):
+    """
+    Method to insert data into database.
+    :param db_name:         database name to insert document into.
+    :param collection_name: collection to insert document into.
+    :parm data_dic:         dictionary of data to insert
+    :return: insert id
+    """
+    db = client[db_name]
+    data = db[collection_name]
+    inserted_tag = data.insert_one(data_dic)
+
+    return inserted_tag
+
+
+def read_data(db_name, collection_name, find_dic, max_count=1000000):
+    """
+    Method to read data and return a pymongo query object.
+    :param db_name:         database name to find document from.
+    :param collection_name: collection to find document from.
+    :parm find_dic:         dictionary including query.
+    :return: pymongo query
+    """
+    db = client[db_name]
+    data = db[collection_name]
+    find_results = data.find(find_dic).limit(max_count)
+    return find_results
+
+
+def delete_collection(db_name, collection_name):
+    """
+    Method to delete a collection.
+    :param db_name:         database name to delete collection from.
+    :param collection_name: collection to delete.
+    :return: None
+    """
+    db = client[db_name]
+    collection = db[collection_name]
+    collection.drop()
+
+
+def read_data_into_pandas(db_name, collection_name, find_dic=None, max_count=1000000, names=None):
+    """
+    Method to read a query from the database into a pandas dataframe.
+    :param db_name:         name of database to search
+    :param collection_name: name of collection to search
+    :param find_dic:        dictionary query to use for search, leave None if searching for names
+    :param max_count:       maximum count of query results to return
+    :param names:           name of topolgies to search for - can be a list or singular value
+    :return:                pandas DataFrame object containing search results
+    """
+    if names != None:
+        try: 
+            names_length = len(names)
+            find_dic = {"name": {"$in": names}}
+        except:
+            find_dic = {"name":names}
+        
+    results = read_data(db_name, collection_name, find_dic, max_count=max_count)
+    df = pd.DataFrame(list(results))
+    return df
+    
+
+
+
+def read_topology_dataset_list(db_name, collection_name, find_dic, node_data=False):
+    """
+    Method that reads the database depending on the dictionary given and then returns the (graph, _id)
+    tuple which allows for efficient graph computations without complex string manipulation.
+    :param db_name:         database name to find data from
+    :param collection_name: collection name to find data from
+    :param find_dic:        {"properties to search for":<property value or range dict>}}
+                            e.g. {"connectivity":0.35} - allow graphs with connectivies of 0.35
+                            {"connectivity": {"$gt":0.35, "$lt":0.5}} - allow graphs with connectivities between 0.35 and 0.5
+    :param node_data:       Boolean to know whether node_data should be read as well (
+                            different mechanism)
+    :return:                graph_list
+    """
+
+    results = read_data(db_name, collection_name, find_dic)
+    graph_list = []
+    for result in results:
+        graph = Tools.read_database_topology(result["topology data"])
+        if node_data:
+            nx.set_node_attributes(graph,
+                                   Tools.read_database_node_data(result["node data"]))
+        graph_id = result["_id"]
+        graph_list.append((graph, graph_id))
+    return graph_list
+
+
+def update_data_with_id(db_name, collection_name, _id, newvals):
+    """
+    Method to update data given it's unique id (normally used with graph lists whih
+    reutrns a graph and id which can be used to update values.
+    :param db_name:         Database where to update data
+    :param collection_name: Collection where to update data
+    :param _id:             _id to use for the data.
+    :param newvals:         newvals to which to assign data e.g. {"$set": {"S": S}}
+    :return: None
+    """
+
+    db = client[db_name]
+    data = db[collection_name]
+    data.update_one({"_id": _id}, newvals)
+    return
+
+
+if __name__ == "__main__":
+    print("starting...")
+    graph_list = read_topology_dataset_list("Topology_Data", "ER",
+                                            {"nodes": 8, "mean k": 3})[:100]
+>>>>>>> 0c8351636480632f62d7bbab335c55f73f4d0de2

@@ -8,7 +8,7 @@ class OpticalNetwork:
                 
                  mimic_topology="nsf", routing_func="FF-kSP", fibre_num=1,
                  multicore=False, pre_calculate_ksp=False, e=None, k=None,
-                 channels=None):
+                 channels=None, span_length_km=80):
         """
         Initialize the Network class.
 
@@ -34,6 +34,8 @@ class OpticalNetwork:
         :type k: int, optional
         :param channels: Number of channels, defaults to None.
         :type channels: int, optional
+        :param span_length_km: Fiber span length in km, defaults to 80.
+        :type span_length_km: float, optional
 
         :Attributes:
             :channel_bandwidth: The bandwidth of each channel.
@@ -82,7 +84,7 @@ class OpticalNetwork:
             self.rwa = Router.RWA(self.graph, self.routing_channels, channel_bandwidth, ksp=ksp)
 
         # Initialize the physical layer object
-        self.physical_layer = PhysicalLayer.PhysicalLayer(self.graph, self.channels, channel_bandwidth)
+        self.physical_layer = PhysicalLayer.PhysicalLayer(self.graph, self.channels, channel_bandwidth, span_length_km=span_length_km)
 
         # Initialize the demand object
         self.demand = Demand.Demand(self.graph)

@@ -10,6 +10,7 @@ from . import Demand
 from . import Routing
 from . import NetworkSimulator
 from . import TopologyDesign
+from . import NetScalingTools
 #from . import c_tools
 
 

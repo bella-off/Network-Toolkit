@@ -32,7 +32,7 @@ def parralel_ILP_uniform_connections(graph_list, max_time=1000, collection="topo
 def parralel_ILP_connections(graph_list, max_time=1000, collection="topology-paper", db="Topology_Data",
                                 workers=50, threads=10, port=6379, hostname="128.40.43.93", fibre_num=1, local=False,
                                 insert=False, bandwidth=32e9, throughput=True, blocking_rate=0, k=20, e=None, laptop_run=False, 
-                                node_file_start=0.01, weighted=None, 
+                                node_file_start=0.01, weighted=None, span_length_km=80,
                                 **kwargs):
     """
     Run ILP connections in parallel using Ray. This ILP runs the ILP optimisation for each graph, which
@@ -104,6 +104,7 @@ def parralel_ILP_connections(graph_list, max_time=1000, collection="topology-pap
                                     max_time=max_time, threads=threads, pb_actor=actor, fibre_num=fibre_num,
                                     insert=insert, throughput=throughput, blocking_rate=blocking_rate, k=k, e=e,
                                     laptop_run=laptop_run, node_file_start=node_file_start, weighted=weighted,
+                                    span_length_km=span_length_km,
                                     **kwargs) for ind in range(workers)]
 
     # Print the progress until all tasks are done
@@ -117,7 +118,7 @@ def ILP_connections(graph_list=None, max_time=1000, collection=None, db="Topolog
                     threads=10, throughput=False, pb_actor=None, e=20, k=20, fibre_num=1, bandwidth=32e9,
                     insert=False, blocking_rate=0, laptop_run=False, node_file_start=0.01, weighted=None,
                     node_file_dir="/rdata/ong/gurobi/nodefiles", grb_licence_file="/rdata/ong/gurobi/gurobi.lic",
-                    **kwargs):
+                    band_selection="C", band_config=None, span_length_km=80, **kwargs):
     """
     Run ILP connections optimization for a list of graphs.
 
@@ -177,10 +178,37 @@ def ILP_connections(graph_list=None, max_time=1000, collection=None, db="Topolog
             # Ensure the graph is of the correct type and is connected
             assert type(graph) == nx.classes.graph.Graph
             assert nx.is_connected(graph) == True
+            
+            # Get band configuration
+            if band_config is None:
+                # Default C band configuration
+                B_o = 5e12  # 5 THz for C band
+                wavelength_start_nm = 1530
+                wavelength_width_nm = 40.049
+                RefLambda_nm = 1550
+                Cr = 0
+            else:
+                B_o = band_config['B_o_THz'] * 1e12  # Convert THz to Hz
+                wavelength_start_nm = band_config['wavelength_start_nm']
+                wavelength_width_nm = band_config['wavelength_width_nm']
+                RefLambda_nm = band_config['RefLambda_nm']
+                Cr = band_config['Cr']
+            
             # Initialize the optical network with the given graph and parameters
-            network = Network.OpticalNetwork(graph, channel_bandwidth=bandwidth, fibre_num=1)
+            network = Network.OpticalNetwork(graph, B_o=B_o, channel_bandwidth=bandwidth, fibre_num=1, span_length_km=span_length_km)
             network.routing_channels = fibre_num*network.routing_channels
             print("routing channels: {}".format(network.routing_channels))
+            print("band selection: {}".format(band_selection))
+            
+            # Configure physical layer for selected band
+            network.physical_layer.assign_physical_wavelengths(
+                channels=network.channels,
+                wavelength_start_nm=wavelength_start_nm,
+                wavelength_width_nm=wavelength_width_nm
+            )
+            # Set RefLambda and Cr for NLI calculation
+            network.physical_layer.RefLambda = RefLambda_nm * 1e-9  # Convert nm to m
+            network.physical_layer.Cr = Cr
             # Start the timer for optimization
             time_start = time.perf_counter()
 
@@ -1221,7 +1249,7 @@ def parralel_heuristic_throughput(graph_list, collection=None, db="Topology_Data
                                     e=10, k=10, m_step=100,
                                     channel_bandwidth=16e9, max_count=10, m_start=0, port=6379,
                                     hostname="128.40.43.93",
-                                    fibre_num=1):
+                                    fibre_num=1, band_selection="C", band_config=None, span_length_km=80):
     """
     Run parallel heuristic throughput optimization using Ray.
 
@@ -1284,7 +1312,9 @@ def parralel_heuristic_throughput(graph_list, collection=None, db="Topology_Data
                                            route_function=route_function, e=e, k=k, m_step=m_step,
                                            channel_bandwidth=channel_bandwidth,
                                            max_count=max_count, m_start=m_start, fibre_num=fibre_num,
-                                           pb_actor=actor)
+                                           pb_actor=actor,
+                                           band_selection=band_selection, band_config=band_config,
+                                           span_length_km=span_length_km)
                for ind in range(workers)]
 
     # Print the progress until all tasks are done
@@ -1295,7 +1325,8 @@ def parralel_heuristic_throughput(graph_list, collection=None, db="Topology_Data
 
 @ray.remote(num_cpus=1, memory=3000 * 1024 * 1024)
 def heuristic_throughput(graph_list=None, collection=None, db="Topology_Data", e=10, k=10, route_function="FF-kSP",
-                         m_step=100, max_count=10, channel_bandwidth=16e9, m_start=0, fibre_num=1, pb_actor=None):
+                         m_step=100, max_count=10, channel_bandwidth=16e9, m_start=0, fibre_num=1, pb_actor=None,
+                         band_selection="C", band_config=None, span_length_km=80):
     """
     Perform heuristic throughput calculation on a list of graphs.
 
@@ -1319,9 +1350,33 @@ def heuristic_throughput(graph_list=None, collection=None, db="Topology_Data", e
             assert type(graph) == nx.classes.graph.Graph
             assert nx.is_connected(graph) is True
 
+            # Get band configuration
+            if band_config is None:
+                # Default C band configuration
+                B_o = 5e12
+                wavelength_start_nm = 1530
+                wavelength_width_nm = 40.049
+                RefLambda_nm = 1550
+                Cr = 0
+            else:
+                B_o = band_config['B_o_THz'] * 1e12
+                wavelength_start_nm = band_config['wavelength_start_nm']
+                wavelength_width_nm = band_config['wavelength_width_nm']
+                RefLambda_nm = band_config['RefLambda_nm']
+                Cr = band_config['Cr']
+            
             # Initialize the optical network
-            network = Network.OpticalNetwork(graph, channel_bandwidth=channel_bandwidth, routing_func=route_function,
-                                             fibre_num=fibre_num)
+            network = Network.OpticalNetwork(graph, B_o=B_o, channel_bandwidth=channel_bandwidth, routing_func=route_function,
+                                             fibre_num=fibre_num, span_length_km=span_length_km)
+            
+            # Configure physical layer for selected band
+            network.physical_layer.assign_physical_wavelengths(
+                channels=network.channels,
+                wavelength_start_nm=wavelength_start_nm,
+                wavelength_width_nm=wavelength_width_nm
+            )
+            network.physical_layer.RefLambda = RefLambda_nm * 1e-9
+            network.physical_layer.Cr = Cr
 
             rwa_assignment = False
             time_start = time.perf_counter()
@@ -1408,29 +1463,30 @@ def heuristic_throughput(graph_list=None, collection=None, db="Topology_Data", e
                 throughput = network.physical_layer.get_lightpath_capacities_PLI(rwa_assignment)[0]
                 rwa_write = Tools.write_database_dict(rwa_assignment)
                 rwa_list = [Tools.write_database_dict(rwa) for rwa in rwa_list]
+            if db is not None and collection is not None and _id is not None:
 
-            # Update the database with the results
-            Database.update_data_with_id(db, collection, _id,
-                                         newvals={"$set": {"{} RWA".format(route_function): rwa_write,
-                                                           "{}-connections".format(route_function): int(M),
-                                                           "{} throughput written".format(route_function): 1,
-                                                           "{} sequential loading iterations".format(route_function): int(M),
-                                                           "{} time".format(route_function): float(time_taken),
-                                                           "{} Capacity".format(route_function): float(throughput),
-                                                           "{} fibre number".format(route_function): int(fibre_num),
-                                                           "{} channel number".format(route_function): int(network.channels),
-                                                           "{} channel bandwidth".format(route_function): int(network.channel_bandwidth),
-                                                           "{} e".format(route_function): int(e),
-                                                           "{} k".format(route_function): int(k),
-                                                           "{} m step".format(route_function): int(m_step),
-                                                           "{} max repeat".format(route_function): int(max_count),
-                                                           "{} m start".format(route_function): int(m_start),
-                                                           "{} processing".format(route_function): 0,
-                                                           "{} timestamp".format(route_function): datetime.datetime.utcnow(),
-                                                           "{} launch power type".format(route_function): "uniform",
-                                                           "{} launch power".format(route_function): 0,
-                                                           "{} launch power units".format(route_function): "dBm"
-                                                           }})
+                # Update the database with the results
+                Database.update_data_with_id(db, collection, _id,
+                                             newvals={"$set": {"{} RWA".format(route_function): rwa_write,
+                                                               "{}-connections".format(route_function): int(M),
+                                                               "{} throughput written".format(route_function): 1,
+                                                               "{} sequential loading iterations".format(route_function): int(M),
+                                                               "{} time".format(route_function): float(time_taken),
+                                                               "{} Capacity".format(route_function): float(throughput),
+                                                               "{} fibre number".format(route_function): int(fibre_num),
+                                                               "{} channel number".format(route_function): int(network.channels),
+                                                               "{} channel bandwidth".format(route_function): int(network.channel_bandwidth),
+                                                               "{} e".format(route_function): int(e),
+                                                               "{} k".format(route_function): int(k),
+                                                               "{} m step".format(route_function): int(m_step),
+                                                               "{} max repeat".format(route_function): int(max_count),
+                                                               "{} m start".format(route_function): int(m_start),
+                                                               "{} processing".format(route_function): 0,
+                                                               "{} timestamp".format(route_function): datetime.datetime.utcnow(),
+                                                               "{} launch power type".format(route_function): "uniform",
+                                                               "{} launch power".format(route_function): 0,
+                                                               "{} launch power units".format(route_function): "dBm"
+                                                               }})
 
             pb_actor.update.remote(1)
         except Exception as err:

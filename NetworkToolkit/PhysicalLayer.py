@@ -9,28 +9,36 @@ from .Routing.Tools import add_congestion
 
 
 class PhysicalLayer():
-    def __init__(self, graph, channels, channel_bandwidth):
+    def __init__(self, graph, channels, channel_bandwidth, span_length_km=80):
+        """
+        Initialize PhysicalLayer
+        
+        :param graph: Network graph
+        :param channels: Number of channels
+        :param channel_bandwidth: Channel bandwidth in Hz
+        :param span_length_km: Fiber span length in km (default: 80 km)
+        """
         self.graph = graph
         self.channels = channels
         self.channel_bandwidth = channel_bandwidth
+        self.span_length_km = span_length_km  # Fiber span length in km
         self.assign_physical_wavelengths(channels=channels)
         self.to_norm = lambda x: (10 ** (x / 10))
         self.to_dB = lambda x: 10 * np.log10(x)
 
-    def assign_physical_wavelengths(self, channels=156):
+    def assign_physical_wavelengths(self, channels=156, wavelength_start_nm=1530, wavelength_width_nm=40.049):
         """
+        Assign physical wavelengths to channels.
 
-        :return:
+        :param channels: Number of channels
+        :param wavelength_start_nm: Starting wavelength in nm (default: 1530 for C band)
+        :param wavelength_width_nm: Total wavelength width in nm (default: 40.049 for C band)
+        :return: None
         """
-
-        #B_cband = 5 * 10 ** 12
-        #baud_rate = 32 * 10 ** 9
-        #channels = int(B_cband / baud_rate)
-        Cband_width = 40.049
-        channel_spacing = Cband_width / channels
+        channel_spacing = wavelength_width_nm / channels
         wavelengths_physical = []
         for i in range(channels):
-            wavelengths_physical.append((1530 + i * channel_spacing)*1e-9)
+            wavelengths_physical.append((wavelength_start_nm + i * channel_spacing)*1e-9)
         self.wavelengths_physical = wavelengths_physical
 
     def add_SNR(self, channels, N, NF=10 ** (4 / 10), a=0.2, L=80, h=6.62607004 * 10 ** (-34),
@@ -231,22 +239,25 @@ class PhysicalLayer():
         #print("launch_powers_used: {}".format(self.launch_powers))
         self.launch_powers = np.tile(self.launch_powers, (self.n, 1)).transpose()
         logging.debug("launch power shape: {} original: {}".format(np.shape(self.launch_powers), np.shape(self.launch_powers_shape)))
+        # Get RefLambda and Cr from instance attributes if set, otherwise use defaults
+        RefLambda = getattr(self, 'RefLambda', 1550e-9)  # Default: 1550 nm for C band
+        Cr_value = getattr(self, 'Cr', 0)  # Default: 0 (ISRS disabled for C band)
+        
         self.channel_parameters = {
             'fi': np.repeat(np.reshape(
                 (wavelengths - (self.channels_full - 1) / 2) * self.spacing
                 , [-1, 1]), self.n, axis=1),  # center frequencies of WDM channels (relative to reference frequency)
             'n': self.n,  # number of spans
             'Bch': np.tile(self.channel_bandwidth, [self.channels, self.n]),  # channel bandwith
-            'RefLambda': 1550e-9,  # reference wavelength
+            'RefLambda': RefLambda,  # reference wavelength (can be set for different bands)
             'D': 17 * 1e-12 / 1e-9 / 1e3 * np.ones(self.n),  # dispersion coefficient      (same) for each span
             'S': 0.067 * 1e-12 / 1e-9 / 1e3 / 1e-9 * np.ones(self.n),
             # dispersion slope            (same) for each span
             'Att': 0.2 / 4.343 / 1e3 * np.ones([self.channels, self.n]),
             # attenuation coefficient     (same) for each channel and span
-            'Cr': 0 * np.ones([self.channels, self.n]),  # 0.028 / 1e3 / 1e12 * np.ones([self.channels, self.n]),
-            # Raman gain spectrum slope   (same) for each channel and span
+            'Cr': Cr_value * np.ones([self.channels, self.n]),  # Raman gain spectrum slope (can be set for different bands)
             'gamma': 1.2 / 1e3 * np.ones(self.n),  # nonlinearity coefficient    (same) for each span
-            'Length': 80 * 1e3 * np.ones(self.n),  # fiber length                (same) for each span
+            'Length': self.span_length_km * 1e3 * np.ones(self.n),  # fiber length (same) for each span
             'coherent': 1  # NLI is added coherently across multiple spansP_tot
         }
         self.channel_parameters['Att_bar'] = self.channel_parameters['Att']
@@ -338,7 +349,7 @@ class PhysicalLayer():
             'Cr': 0 * np.ones([self.channels, self.n]),  # 0.028 / 1e3 / 1e12 * np.ones([self.channels, self.n]),
             # Raman gain spectrum slope   (same) for each channel and span
             'gamma': 1.2 / 1e3 * np.ones(self.n),  # nonlinearity coefficient    (same) for each span
-            'Length': 100 * 1e3 * np.ones(self.n),  # fiber length                (same) for each span
+            'Length': self.span_length_km * 1e3 * np.ones(self.n),  # fiber length (same) for each span
             'coherent': 1  # NLI is added coherently across multiple spansP_tot
         }
         self.channel_parameters['Att_bar'] = self.channel_parameters['Att']
@@ -639,8 +650,9 @@ class PhysicalLayer():
         launch_powers = {}
         graph_edges = graph.edges()
         for edge in graph_edges:
-            launch_powers[edge] = {"launch_powers": [(10 ** (-3))] * channels}
-            launch_powers[(edge[1], edge[0])] = {"launch_powers": [(10 ** (-3))] * channels}
+            launch_powers[edge] = {"launch_powers": [(1*10 ** (-3))] * channels}
+
+            launch_powers[(edge[1], edge[0])] = {"launch_powers": [(1*10 ** (-3))] * channels}
         logging.debug(launch_powers)
         nx.set_edge_attributes(graph, launch_powers)
         return graph
